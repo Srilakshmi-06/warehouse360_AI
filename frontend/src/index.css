@@ -1,0 +1,18 @@
+@import "tailwindcss" source(none);
+@source "./";
+
+@layer base {
+  body {
+    font-family: Inter, "Segoe UI", sans-serif;
+    background-color: var(--color-slate-100);
+    color: var(--color-slate-900);
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
