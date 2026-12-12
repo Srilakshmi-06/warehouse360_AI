@@ -8,6 +8,7 @@ import {
   TriangleAlert,
   IndianRupee,
   Truck,
+  Bot,
   RefreshCw,
   ArrowRight
 } from "lucide-react";
@@ -221,15 +222,27 @@ export default function Dashboard() {
           </p>
         </div>
 
-        <button
-          onClick={fetchDashboardData}
-          className="flex items-center gap-2 bg-white
-                     border border-slate-200 px-4 py-2.5
-                     rounded-lg hover:bg-slate-50 text-sm"
-        >
-          <RefreshCw size={16} />
-          Refresh Data
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            to="/assistant"
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5
+                       text-sm font-semibold text-white hover:bg-blue-800
+                       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          >
+            <Bot size={18} aria-hidden="true" />
+            Ask AI Assistant
+          </Link>
+          <button
+            type="button"
+            onClick={fetchDashboardData}
+            className="flex items-center gap-2 bg-white
+                       border border-slate-200 px-4 py-2.5
+                       rounded-lg hover:bg-slate-50 text-sm"
+          >
+            <RefreshCw size={16} />
+            Refresh Data
+          </button>
+        </div>
 
       </div>
 
