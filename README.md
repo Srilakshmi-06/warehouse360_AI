@@ -296,12 +296,27 @@ The repository includes three searchable PDF guides in `warehouse360/rag-documen
 
 ### Try it
 
+- Ask “Compare Dell laptop availability in Chennai and Coimbatore. Show a bar chart and give me a CSV.”
+- Follow with “Only show Electronics and download that as CSV.” Then ask “Download that as CSV” to reuse the latest snapshot.
+- Ask “Show stock movements for the last 30 days as a line chart.” Ask what changed over a date range to get the supporting movement and transfer records.
+- Ask “Which items in Coimbatore are below reorder level, and where can I move stock from?”
+- Ask “Prepare a transfer of 20 Dell laptops from Chennai to Coimbatore. Use replenishment as the reason.” Check the product, warehouses, and units in the preview, then choose **Cancel** or **Confirm**. Approval, dispatch, and receipt remain separate steps.
 - Ask “How many Dell laptops are available in Chennai?” then “What about Coimbatore?” Use catalog and warehouse names from your database if these records differ.
 - Refresh, reopen the chat, and ask “What is its reorder level?” In a new chat, ask “What about Coimbatore?” to check that the assistant asks which product you mean.
 - Ask “What should I check before dispatching a transfer?” or “Which products are low in Chennai and what is the replenishment procedure?”
 - Ask to stock in two Dell laptops at Chennai. Review the preview before confirming. Use test inventory for action checks.
 
+### Reports and downloads
+
+The assistant can report stock by warehouse, low-stock items, inventory value by warehouse or category, movements by day, transfer counts by status, and replenishment options. Each report shows its filters, data timestamp, units, and a table preview. Comparison and trend reports include interactive charts with **Download PNG**. **Download CSV** exports the original authorized snapshot as UTF-8 with a header row, including up to 10,000 rows. Narrow the filters if the result exceeds that limit. The table previews the first 12 rows and charts display at most 366 data points. Dated reports support up to 366 calendar days and use the server's local dates.
+
+**Save filter** stores the report criteria for your account. Select it from **Saved report filters** to generate a new snapshot in the current conversation. Explicit start and end dates remain fixed. Earlier snapshots and their downloads remain available in the saved conversation.
+
+Hibernate adds a nullable `reports_json` column to `assistant_messages` and creates `assistant_saved_report_filters` on startup. Existing conversations need no backfill. If schema updates are managed externally in your deployment, apply those additions before running the upgraded backend.
+
 Run the Java tests from `warehouse360` with `.\mvnw.cmd test`. The Spring context test needs MySQL and the assistant tests mock Gemini. Use `npm.cmd run build` and `npm.cmd run lint` from `frontend` to check the React app.
+
+The default tests cover report calculations, CSV escaping, report and chat ownership, Gemini tool selection and snapshot reuse with mocked replies, and transfer confirmation, cancellation, staff permissions, and repeat confirmations with rollback-only MySQL fixtures. The opt-in suite below uses the real Gemini API for report and follow-up prompts and cancels its transfer preview.
 
 To run the separate live Gemini checks, configure the backend key, keep the bundled PDF guides in the document directory, and add a Dell laptop product and Chennai and Coimbatore warehouses. These checks create and clean up temporary chats and only read inventory.
 

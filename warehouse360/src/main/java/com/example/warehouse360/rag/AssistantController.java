@@ -2,6 +2,7 @@ package com.example.warehouse360.rag;
 
 import java.util.Map;
 import java.util.List;
+import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -22,11 +23,13 @@ class AssistantController {
     private final DocumentAssistant assistant;
     private final WarehouseAgent agent;
     private final ChatStore chats;
+    private final ReportService reports;
 
-    AssistantController(DocumentAssistant assistant, WarehouseAgent agent, ChatStore chats) {
+    AssistantController(DocumentAssistant assistant, WarehouseAgent agent, ChatStore chats, ReportService reports) {
         this.assistant = assistant;
         this.agent = agent;
         this.chats = chats;
+        this.reports = reports;
     }
 
     @PostMapping("/ask")
@@ -73,13 +76,53 @@ class AssistantController {
 
     private ChatStore.View answerAndSave(Long id, String question, Authentication user) {
         var context = chats.context(id, user.getName(), question);
-        var reply = agent.answer(context.turns(), user);
+        var reply = context.latestReport() == null ? agent.answer(context.turns(), user)
+                : agent.answer(context.turns(), user, context.latestReport());
         return chats.append(id, user.getName(), context.revision(), question, reply);
     }
 
     @PostMapping("/conversations/{id}/confirm")
     ChatStore.View confirm(@PathVariable Long id, @Valid @RequestBody Confirmation input, Authentication user) {
         return chats.confirm(id, input.token(), user);
+    }
+
+    @PostMapping("/conversations/{id}/cancel")
+    ChatStore.View cancel(@PathVariable Long id, @Valid @RequestBody Confirmation input, Authentication user) {
+        return chats.cancel(id, input.token(), user);
+    }
+
+    @GetMapping("/conversations/{id}/messages/{messageId}/reports/{reportId}/csv")
+    ResponseEntity<String> csv(@PathVariable Long id, @PathVariable Long messageId, @PathVariable UUID reportId,
+                               Authentication user) {
+        var report = chats.report(id, messageId, reportId, user);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("warehouse-report-" + reportId + ".csv").build().toString())
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store").body(report.csv());
+    }
+
+    @PostMapping("/conversations/{id}/messages/{messageId}/reports/{reportId}/save-filter")
+    ChatStore.SavedFilter saveFilter(@PathVariable Long id, @PathVariable Long messageId, @PathVariable UUID reportId,
+                                    @Valid @RequestBody FilterName input, Authentication user) {
+        return chats.saveFilter(id, messageId, reportId, input.name().strip(), user);
+    }
+
+    @GetMapping("/conversations/saved-filters")
+    List<ChatStore.SavedFilter> filters(Authentication user) { return chats.filters(user); }
+
+    @DeleteMapping("/conversations/saved-filters/{filterId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void removeFilter(@PathVariable Long filterId, Authentication user) { chats.removeFilter(filterId, user); }
+
+    @PostMapping("/conversations/{id}/saved-filters/{filterId}/run")
+    ChatStore.View rerun(@PathVariable Long id, @PathVariable Long filterId, Authentication user) {
+        chats.checkOwner(id, user.getName());
+        var query = chats.savedQuery(filterId, user);
+        try {
+            return chats.addReport(id, user.getName(), reports.generate(query));
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+        }
     }
 
     @GetMapping("/documents/{filename}")
@@ -100,4 +143,5 @@ class AssistantController {
     record Question(@NotBlank @Size(max = 600) String question) {}
     record Title(@NotBlank @Size(max = 160) String title) {}
     record Confirmation(@NotBlank @Size(min = 36, max = 36) String token) {}
+    record FilterName(@NotBlank @Size(max = 100) String name) {}
 }

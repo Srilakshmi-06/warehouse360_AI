@@ -99,7 +99,7 @@ class GeminiClient {
         var body = new java.util.LinkedHashMap<String, Object>();
         body.put("systemInstruction", content(instruction));
         body.put("contents", contents);
-        body.put("generationConfig", Map.of("maxOutputTokens", 2048));
+        body.put("generationConfig", Map.of("maxOutputTokens", 4096));
         if (!declarations.isEmpty()) {
             body.put("tools", List.of(Map.of("functionDeclarations", declarations)));
         }
@@ -113,6 +113,10 @@ class GeminiClient {
                     .body(body).retrieve().body(JsonNode.class);
             if (result == null) throw unavailable();
             return result;
+        } catch (org.springframework.web.client.RestClientResponseException ex) {
+            org.slf4j.LoggerFactory.getLogger(GeminiClient.class)
+                    .warn("Gemini {} returned HTTP {}", operation, ex.getStatusCode().value());
+            throw unavailable();
         } catch (RestClientException ex) {
             throw unavailable();
         }

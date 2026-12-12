@@ -17,6 +17,8 @@ class ChatMessage {
     String body;
     @Lob @Column(nullable = false, length = 65_535)
     String sourcesJson;
+    @Lob
+    String reportsJson;
     @Column(nullable = false)
     Instant createdAt = Instant.now();
 

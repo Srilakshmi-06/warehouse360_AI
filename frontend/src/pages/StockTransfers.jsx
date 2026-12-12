@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../authContext";
 import RecordForm from "../components/RecordForm";
 import { Filter, Records, RecordTable, Status } from "../components/Records";
@@ -22,6 +23,8 @@ const columns = [
 
 export default function StockTransfers() {
   const { isAdmin } = useAuth();
+  const [params] = useSearchParams();
+  const transferCode = params.get("transfer");
   const state = useRecords(getTransfers, getWarehouses, getProducts);
   const [rows = [], warehouses = [], products = []] = state.data;
   const [query, setQuery] = useState("");
@@ -38,12 +41,14 @@ export default function StockTransfers() {
     { name: "reason", title: "Transfer reason", type: "textarea", maxLength: 500 },
   ];
   const canRequest = warehouseOptions.length >= 2 && productOptions.length > 0;
-  const visibleRows = rows.filter((row) => (!status || row.status === status) &&
+  const visibleRows = rows.filter((row) => (!transferCode || row.transferCode === transferCode) &&
+    (!status || row.status === status) &&
     matches(query, row.transferCode, row.productName, row.sku, row.sourceWarehouseName, row.destinationWarehouseName));
   return (
     <Records title="Stock transfers" description="Request, approve, dispatch and receive inter-warehouse stock." state={state}
       action={<button type="button" className={primary} disabled={!canRequest || state.loading || Boolean(state.error)} onClick={() => setCreating(true)}>Request transfer</button>}
       filters={<><Filter title="Search transfers" value={query} onChange={setQuery} />
+        {transferCode && <Link className="text-sm text-blue-700 underline" to="/stock-transfers">Show all transfers</Link>}
         <Filter title="Status" options={statuses} value={status} onChange={setStatus} /></>}>
       {!canRequest && <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">A transfer request requires two active warehouses and an active product.</p>}
       <RecordTable columns={columns} rows={visibleRows} empty="No matching transfers."

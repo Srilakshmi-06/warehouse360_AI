@@ -6,6 +6,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.*;
 import java.util.regex.Matcher;
@@ -33,6 +34,20 @@ class WarehouseAgent {
             Say when evidence is insufficient. Only propose a mutation in response to an explicit,
             current request from the user. Never assume confirmation from chat text. A preview
             requires the user to click Confirm and does not execute any action.
+            Use generate_report when the user asks for a chart, table, CSV, comparison report,
+            stock-change explanation, or replenishment recommendation. For a plain stock comparison,
+            generate the stock-by-warehouse report so follow-up filters have a report context.
+            Keep prior filters unless the user changes them. Use reuse_latest_report to download the
+            same dataset without changing filters. Use a new report when filters change or fresh data
+            is requested. Use the current server date for relative date ranges. For replenishment,
+            explain the actual shortfall and candidate source stock. Only prepare a transfer when
+            the user's request authorizes one and the product, source and quantity are unambiguous.
+            Report cards display their own structured tables, charts and downloads. Give a brief summary
+            of the relevant results in prose; do not repeat report rows as a Markdown table.
+            Movement IDs and transfer codes identify supporting records. Explain that absent
+            movement records do not establish the cause of an unrecorded change.
+            For stock-change explanations, use MOVEMENT_RECORDS for the audit trail and
+            TRANSFER_RECORDS for matching inbound or outbound transfer events when relevant.
             """;
 
     private final GeminiClient gemini;
@@ -44,16 +59,32 @@ class WarehouseAgent {
     }
 
     Reply answer(List<Turn> history, Authentication user) {
+        return answer(history, user, null);
+    }
+
+    Reply answer(List<Turn> history, Authentication user, ReportSnapshot latest) {
         if (!gemini.configured()) throw GeminiClient.unavailable();
         var contents = new ArrayList<Object>();
         history.forEach(turn -> contents.add(Map.of("role", turn.role(), "parts", List.of(Map.of("text", turn.text())))));
         var sources = new ArrayList<DocumentAssistant.Source>();
+        var reports = new LinkedHashMap<UUID, ReportSnapshot>();
+        String instructions = INSTRUCTIONS + "\nCurrent server date: " + java.time.LocalDate.now();
+        if (latest != null) {
+            instructions += "\nLatest report filters: "
+                    + JsonMapper.shared().writeValueAsString(latest.query());
+        }
         var declarations = tools.declarations(user);
         ToolRegistry.Proposal pending = null;
         int calls = 0;
         while (true) {
-            var model = gemini.generate(INSTRUCTIONS, contents,
-                    pending == null && calls < MAX_CALLS ? declarations : List.of());
+            JsonNode model;
+            try {
+                model = gemini.generate(instructions, contents,
+                        pending == null && calls < MAX_CALLS ? declarations : List.of());
+            } catch (ResponseStatusException ex) {
+                if (pending != null || !reports.isEmpty()) return prepared(reports, pending);
+                throw ex;
+            }
             var parts = model.path("parts");
             var functions = new ArrayList<JsonNode>();
             var answer = new StringJoiner("\n");
@@ -64,9 +95,15 @@ class WarehouseAgent {
                 }
             }
             if (pending != null) {
-                return new Reply(PREVIEW_TEXT, List.of(), pending);
+                var explanation = reply(answer.toString().isBlank() ? PREVIEW_TEXT : answer.toString(), sources);
+                String text = explanation.text().equals(PREVIEW_TEXT) ? PREVIEW_TEXT : PREVIEW_TEXT + "\n\n" + explanation.text();
+                return new Reply(text, explanation.sources(), pending, List.copyOf(reports.values()));
             }
-            if (functions.isEmpty()) return reply(answer.toString(), sources);
+            if (functions.isEmpty()) {
+                if (answer.toString().isBlank() && !reports.isEmpty()) return prepared(reports, null);
+                var explanation = reply(answer.toString(), sources);
+                return new Reply(explanation.text(), explanation.sources(), null, List.copyOf(reports.values()));
+            }
             if (calls + functions.size() > MAX_CALLS) {
                 return new Reply("I reached the tool call limit. Try a more specific question.", List.of(), null);
             }
@@ -77,6 +114,15 @@ class WarehouseAgent {
             for (var call : functions) {
                 String name = call.path("name").asText("");
                 Object result = invoke(name, call.path("args"), user, sources);
+                if (result == ToolRegistry.ReuseReport.LATEST) {
+                    result = latest == null ? Map.of("error", "This conversation has no earlier report.") : latest;
+                }
+                if (result instanceof ReportSnapshot snapshot) {
+                    reports.put(snapshot.id(), snapshot);
+                    result = Map.of("report", snapshot.title(), "filters", snapshot.filters(), "columns", snapshot.columns(),
+                            "totalRows", snapshot.rows().size(), "sampleRows", snapshot.rows().stream().limit(20).toList(),
+                            "totals", snapshot.totals(), "dataTimestamp", snapshot.capturedAt().toString(), "note", snapshot.note());
+                }
                 if (result instanceof ToolRegistry.Proposal proposal) {
                     if (pending == null) {
                         pending = proposal;
@@ -95,6 +141,11 @@ class WarehouseAgent {
         }
     }
 
+    private static Reply prepared(Map<UUID, ReportSnapshot> reports, ToolRegistry.Proposal pending) {
+        String text = pending == null ? "Your report is ready below." : PREVIEW_TEXT;
+        return new Reply(text, List.of(), pending, List.copyOf(reports.values()));
+    }
+
     private Object invoke(String name, JsonNode args, Authentication user, List<DocumentAssistant.Source> sources) {
         try {
             Object result = tools.invoke(name, args, user);
@@ -108,7 +159,8 @@ class WarehouseAgent {
                 }
                 return Map.of("passages", passages);
             }
-            if (result instanceof ToolRegistry.Proposal) return result;
+            if (result instanceof ToolRegistry.Proposal || result instanceof ReportSnapshot
+                    || result == ToolRegistry.ReuseReport.LATEST) return result;
             return Map.of("result", result);
         } catch (IllegalArgumentException | InvalidOperationException | ResourceNotFoundException ex) {
             return Map.of("error", ex.getMessage());
@@ -137,5 +189,10 @@ class WarehouseAgent {
     }
 
     record Turn(String role, String text) {}
-    record Reply(String text, List<DocumentAssistant.Source> sources, ToolRegistry.Proposal proposal) {}
+    record Reply(String text, List<DocumentAssistant.Source> sources, ToolRegistry.Proposal proposal,
+                 List<ReportSnapshot> reports) {
+        Reply(String text, List<DocumentAssistant.Source> sources, ToolRegistry.Proposal proposal) {
+            this(text, sources, proposal, List.of());
+        }
+    }
 }

@@ -19,7 +19,7 @@ class ToolRegistry {
     private final Map<String, Tool<?>> tools = new LinkedHashMap<>();
     private final Validator validator;
 
-    ToolRegistry(WarehouseTools w, DocumentAssistant documents, Validator validator) {
+    ToolRegistry(WarehouseTools w, DocumentAssistant documents, Validator validator, ReportService reports) {
         this.validator = validator;
         read("list_warehouses", "Find warehouses by name or city and return their IDs.", Catalog.class, w::warehouses);
         read("list_products", "Find products by name or SKU and return their IDs.", Catalog.class, w::products);
@@ -32,6 +32,9 @@ class ToolRegistry {
         read("compare_stock", "Compare one product's current stock across warehouses.", Product.class, w::compare);
         read("search_documents", "Retrieve passages about warehouse policies and procedures.", Search.class,
                 args -> documents.search(args.query()));
+        read("generate_report", "Generate a new live table, CSV snapshot and supported chart. Use MOVEMENT_RECORDS to explain recorded stock changes and REPLENISHMENT to find transfer sources.", ReportQuery.class, reports::generate);
+        read("reuse_latest_report", "Show the latest report snapshot again for export when filters have not changed.", Empty.class,
+                args -> ReuseReport.LATEST);
         action("stock_in", "Stock in", StockChange.class, false, w::stockPreview, w::stockIn);
         action("stock_out", "Stock out", StockChange.class, false, w::stockPreview, w::stockOut);
         action("request_transfer", "Request transfer", RequestTransfer.class, false, w::requestPreview, w::request);
@@ -94,7 +97,7 @@ class ToolRegistry {
             var javaType = field.getType();
             boolean valid = javaType == Integer.class ? value.isIntegralNumber() && value.canConvertToInt()
                     : javaType == Long.class ? value.isIntegralNumber() && value.canConvertToLong()
-                    : value.isTextual();
+                    : javaType == List.class ? arrayOfIds(value) : value.isTextual();
             if (!valid) throw new IllegalArgumentException("Invalid value for " + field.getName() + ".");
         }
         T input;
@@ -112,6 +115,15 @@ class ToolRegistry {
     }
 
 
+    private static boolean arrayOfIds(JsonNode value) {
+        if (!value.isArray()) return false;
+        for (var item : value) {
+            if (!item.isIntegralNumber() || !item.canConvertToLong()) return false;
+        }
+        return true;
+    }
+
+    enum ReuseReport { LATEST }
     record Proposal(String tool, JsonNode arguments, String details) {}
 
     private record Tool<T>(String name, String description, Class<T> type, boolean admin,
@@ -125,7 +137,9 @@ class ToolRegistry {
                     var schema = new LinkedHashMap<String, Object>();
                     var javaType = field.getType();
                     boolean numeric = javaType == Integer.class || javaType == Long.class;
-                    schema.put("type", numeric ? "integer" : "string");
+                    boolean array = javaType == List.class;
+                    schema.put("type", array ? "array" : numeric ? "integer" : "string");
+                    if (array) schema.put("items", Map.of("type", "integer", "minimum", 1));
                     schema.put("description", component.getAnnotation(Description.class).value());
                     if (javaType.isEnum()) schema.put("enum", Arrays.stream(javaType.getEnumConstants()).map(Object::toString).toList());
                     if (numeric) schema.put("maximum", javaType == Integer.class ? (long) Integer.MAX_VALUE : Long.MAX_VALUE);
@@ -134,9 +148,11 @@ class ToolRegistry {
                     var size = field.getAnnotation(Size.class);
                     boolean notBlank = field.isAnnotationPresent(NotBlank.class);
                     if (size != null) {
-                        schema.put("maxLength", size.max());
-                        schema.put("minLength", Math.max(size.min(), notBlank ? 1 : 0));
+                        schema.put(array ? "maxItems" : "maxLength", size.max());
+                        schema.put(array ? "minItems" : "minLength", Math.max(size.min(), notBlank ? 1 : 0));
                     }
+                    var pattern = field.getAnnotation(Pattern.class);
+                    if (pattern != null) schema.put("pattern", pattern.regexp());
                     if (field.isAnnotationPresent(NotNull.class) || notBlank) required.add(field.getName());
                     properties.put(component.getName(), schema);
                 } catch (NoSuchFieldException ex) {

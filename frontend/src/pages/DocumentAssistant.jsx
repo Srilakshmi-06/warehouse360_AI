@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowUp, Bot, Ellipsis, History, MessageSquare, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import api from "../services/api";
-import { apiError, control, primary } from "../components/recordUtils";
+import { apiError, control, primary, secondary } from "../components/recordUtils";
+const AssistantReport = lazy(() => import("../components/AssistantReport"));
 
 const endpoint = "/assistant/conversations";
 const iconButton = "rounded-lg p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-50";
@@ -30,14 +31,14 @@ function sourceUrl(document, page) {
   return `${base}/assistant/documents/${encodeURIComponent(document)}#page=${page}`;
 }
 
-function Message({ message }) {
+function Message({ message, chatId, onSaved, disabled }) {
   const user = message.role === "user";
   const content = user ? message.text : message.text.split(/(\*\*[^*\n]+\*\*)/g)
     .map((part, index) => index % 2 ? <strong key={index}>{part.slice(2, -2)}</strong> : part);
   return (
     <article className={user ? "flex justify-end" : "flex items-start gap-3"}>
       {!user && <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-800"><Bot size={17} /></span>}
-      <div className={user ? "max-w-[85%] rounded-2xl rounded-tr-md bg-blue-50 px-4 py-3" : "min-w-0 space-y-2"}>
+      <div className={user ? "max-w-[85%] rounded-2xl rounded-tr-md bg-blue-50 px-4 py-3" : "min-w-0 flex-1 space-y-2"}>
         <h3 className={user ? "sr-only" : "text-sm font-semibold text-slate-900"}>{user ? "You" : "Warehouse Assistant"}</h3>
         <p className="whitespace-pre-wrap break-words text-[15px] leading-7 text-slate-800">{content}</p>
         {message.sources?.length > 0 && (
@@ -52,6 +53,10 @@ function Message({ message }) {
             ))}
           </ul>
         )}
+        {message.reports?.length > 0 && <Suspense fallback={<p role="status">Loading report…</p>}>
+          {message.reports.map((report) => <AssistantReport key={report.id} report={report} chatId={chatId}
+            messageId={message.id} onSaved={onSaved} disabled={disabled} />)}
+        </Suspense>}
       </div>
     </article>
   );
@@ -61,6 +66,7 @@ export default function DocumentAssistant() {
   const [params, setParams] = useSearchParams();
   const selected = params.get("chat");
   const [chats, setChats] = useState([]);
+  const [filters, setFilters] = useState([]);
   const [view, setView] = useState(null);
   const [question, setQuestion] = useState("");
   const [error, setError] = useState("");
@@ -87,6 +93,11 @@ export default function DocumentAssistant() {
       })
       .finally(() => {
         if (!request.signal.aborted) setLoadingHistory(false);
+      });
+    api.get(`${endpoint}/saved-filters`, { signal: request.signal })
+      .then(({ data }) => setFilters(data))
+      .catch((failure) => {
+        if (!request.signal.aborted) setError(apiError(failure));
       });
     return () => request.abort();
   }, []);
@@ -208,6 +219,35 @@ export default function DocumentAssistant() {
     });
   }
 
+  function cancel() {
+    run("Canceling action…", async () => {
+      const { data } = await api.post(`${endpoint}/${selected}/cancel`, { token: active.pending.token });
+      remember(data);
+    });
+  }
+
+  function rerun(filterId) {
+    setHistoryOpen(false);
+    run("Generating new report…", async () => {
+      let id = active?.conversation.id;
+      if (!id) {
+        const { data } = await api.post(endpoint);
+        id = data.conversation.id;
+        remember(data);
+        setParams({ chat: id }, { replace: true });
+      }
+      const { data } = await api.post(`${endpoint}/${id}/saved-filters/${filterId}/run`);
+      remember(data);
+    });
+  }
+
+  function deleteFilter(filterId) {
+    run("Removing saved filter…", async () => {
+      await api.delete(`${endpoint}/saved-filters/${filterId}`);
+      setFilters((items) => items.filter((item) => item.id !== filterId));
+    });
+  }
+
   return (
     <section className="relative flex h-full min-h-0 overflow-hidden bg-white" aria-label="AI Warehouse Assistant">
       {historyOpen && <button type="button" aria-label="Close chat history" onClick={() => setHistoryOpen(false)}
@@ -221,6 +261,17 @@ export default function DocumentAssistant() {
           <h2 className="px-2 text-sm font-semibold text-slate-800">Chat history</h2>
         </div>
         <nav aria-label="Saved conversations" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+          {filters.length > 0 && <div className="space-y-1">
+            <h3 className="px-2 text-xs font-medium text-slate-500">Saved report filters</h3>
+            <ul>
+              {filters.map((filter) => <li key={filter.id} className="flex items-center gap-1">
+                <button type="button" className="min-w-0 flex-1 truncate rounded-lg px-2 py-2 text-left text-sm text-blue-800 hover:bg-blue-100"
+                  title={`Rerun ${filter.name}`} disabled={locked} onClick={() => rerun(filter.id)}>{filter.name}</button>
+                <button type="button" className={iconButton} disabled={locked} aria-label={`Remove filter ${filter.name}`}
+                  onClick={() => deleteFilter(filter.id)}><X size={14} /></button>
+              </li>)}
+            </ul>
+          </div>}
           {loadingHistory && <p className="px-2 text-sm text-slate-500">Loading chats…</p>}
           {!loadingHistory && !chats.length && <p className="px-2 text-sm text-slate-500">No conversations yet.</p>}
           {groupChats(chats, today).map(([label, items]) => (
@@ -314,12 +365,20 @@ export default function DocumentAssistant() {
             )}
             {(active || sending) && (
               <div className="mb-auto space-y-7" aria-label="Conversation" role="log">
-                {active?.messages.map((message) => <Message key={message.id} message={message} />)}
+                {active?.messages.map((message) => <Message key={message.id} message={message} chatId={selected}
+                  disabled={locked} onSaved={(filter) => setFilters((items) => [filter, ...items])} />)}
                 {sending && <Message message={{ role: "user", text: sending }} />}
                 {active?.pending && !sending && (
                   <aside aria-label="Action confirmation" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
-                    <p className="text-sm text-slate-700">Expires at {new Date(active.pending.expiresAt).toLocaleTimeString()}.</p>
-                    <button type="button" className={primary} disabled={locked} onClick={confirm}>Confirm</button>
+                    <div>
+                      <h3 className="font-semibold capitalize text-slate-900">{active.pending.action}</h3>
+                      <p className="text-sm text-slate-700">{active.pending.details}</p>
+                      <p className="text-xs text-slate-600">Expires at {new Date(active.pending.expiresAt).toLocaleTimeString()}.</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button type="button" className={secondary} disabled={locked} onClick={cancel}>Cancel</button>
+                      <button type="button" className={primary} disabled={locked} onClick={confirm}>Confirm</button>
+                    </div>
                   </aside>
                 )}
               </div>

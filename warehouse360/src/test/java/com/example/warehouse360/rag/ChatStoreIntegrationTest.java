@@ -33,6 +33,36 @@ class ChatStoreIntegrationTest {
     @Autowired @Qualifier("springSecurityFilterChain") Filter securityFilter;
 
     @Test
+    void storesAndProtectsReportSnapshotsAndSavedFilters() {
+        String owner = UUID.randomUUID() + "@example.com";
+        var staff = user(owner, "ROLE_STAFF");
+        var other = user(UUID.randomUUID() + "@example.com", "ROLE_ADMIN");
+        long id = chats.create(owner).conversation().id();
+        var query = new ReportQuery(ReportQuery.Kind.STOCK_BY_WAREHOUSE, List.of(2L), 7L, null, null, null);
+        var snapshot = new ReportSnapshot(UUID.randomUUID(), "Stock by warehouse", query,
+                java.time.Instant.now(), "Coimbatore", List.of("Warehouse", "Available units", "On hand", "Reserved", "Incoming"),
+                List.of(List.of("Coimbatore", 4, 4, 0, 0)), new ReportSnapshot.Chart("bar", 0, List.of(1), "units"), "");
+        try {
+            var view = chats.append(id, owner, 0, "Compare stock", new WarehouseAgent.Reply("Report", List.of(), null, List.of(snapshot)));
+            long messageId = view.messages().get(1).id();
+            assertEquals(snapshot.id(), chats.open(id, owner).messages().get(1).reports().get(0).id());
+            assertEquals(snapshot.csv(), controller.csv(id, messageId, snapshot.id(), staff).getBody());
+            assertEquals(query, chats.context(id, owner, "Download that").latestReport().query());
+            notFound(() -> chats.report(id, messageId, snapshot.id(), other));
+            var filter = chats.saveFilter(id, messageId, snapshot.id(), "Coimbatore stock", staff);
+            try {
+                assertEquals(query, chats.savedQuery(filter.id(), staff));
+                assertTrue(chats.filters(other).isEmpty());
+                notFound(() -> chats.savedQuery(filter.id(), other));
+            } finally {
+                chats.removeFilter(filter.id(), staff);
+            }
+        } finally {
+            chats.delete(id, owner);
+        }
+    }
+
+    @Test
     void retriesAgainstNewHistoryWhenAnotherTurnWinsTheSave() {
         String owner = UUID.randomUUID() + "@example.com";
         var staff = user(owner, "ROLE_STAFF");

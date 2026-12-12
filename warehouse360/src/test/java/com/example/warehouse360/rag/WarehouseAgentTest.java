@@ -23,8 +23,9 @@ class WarehouseAgentTest {
     private final GeminiClient gemini = mock(GeminiClient.class);
     private final WarehouseTools warehouse = mock(WarehouseTools.class);
     private final DocumentAssistant documents = mock(DocumentAssistant.class);
+    private final ReportService reports = mock(ReportService.class);
     private final ToolRegistry tools = new ToolRegistry(warehouse, documents,
-            Validation.buildDefaultValidatorFactory().getValidator());
+            Validation.buildDefaultValidatorFactory().getValidator(), reports);
     private final WarehouseAgent agent = new WarehouseAgent(gemini, tools);
     private final UsernamePasswordAuthenticationToken staff = user("staff@example.com", "ROLE_STAFF");
 
@@ -131,6 +132,26 @@ class WarehouseAgentTest {
         assertTrue(agent.answer(List.of(turn("user", "How much inventory value is there?")), staff)
                 .text().contains("limit"));
         verify(warehouse, times(10)).value(new ToolArguments.Empty());
+    }
+
+    @Test
+    void generatesFilteredSnapshotAndReusesItForDownload() {
+        var query = new ReportQuery(ReportQuery.Kind.STOCK_BY_WAREHOUSE, List.of(1L, 2L), 7L,
+                com.example.warehouse360.enums.ProductCategory.ELECTRONICS, null, null);
+        var snapshot = new ReportSnapshot(java.util.UUID.randomUUID(), "Stock by warehouse", query,
+                java.time.Instant.now(), "Chennai, Coimbatore | Electronics",
+                List.of("Warehouse", "Available units", "On hand", "Reserved", "Incoming"),
+                List.of(List.of("Chennai", 19, 20, 1, 0)), new ReportSnapshot.Chart("bar", 0, List.of(1), "units"), "");
+        when(reports.generate(query)).thenReturn(snapshot);
+        when(gemini.generate(anyString(), anyList(), anyList())).thenReturn(
+                call("generate_report", "{\"kind\":\"STOCK_BY_WAREHOUSE\",\"warehouseIds\":[1,2],\"productId\":7,\"category\":\"ELECTRONICS\"}"),
+                answer("The comparison report is ready."),
+                call("reuse_latest_report", "{}"), answer("Download the same report below."));
+        var report = agent.answer(List.of(turn("user", "Compare stocks for Electronics")), staff);
+        assertEquals(List.of(snapshot), report.reports());
+        var download = agent.answer(List.of(turn("user", "Download that as CSV")), staff, snapshot);
+        assertEquals(List.of(snapshot), download.reports());
+        verify(reports, times(1)).generate(query);
     }
 
     private static WarehouseAgent.Turn turn(String role, String text) { return new WarehouseAgent.Turn(role, text); }

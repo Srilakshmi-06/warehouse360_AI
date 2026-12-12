@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Filter, Records, RecordTable, Status } from "../components/Records";
 import { choices, dateTime, matches, useRecords } from "../components/recordUtils";
 import { getMovements } from "../services/movementService";
@@ -12,6 +13,8 @@ const columns = [
 
 export default function StockMovements() {
   const state = useRecords(getMovements);
+  const [params] = useSearchParams();
+  const movementId = params.get("movement");
   const [rows = []] = state.data;
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
@@ -20,12 +23,14 @@ export default function StockMovements() {
   const invalidRange = from && to && from > to;
   const visibleRows = rows.filter((row) => {
     const day = row.movementDate.slice(0, 10);
-    return (!type || row.movementType === type) && (!from || day >= from) && (!to || day <= to) &&
+    return (!movementId || String(row.id) === movementId) &&
+      (!type || row.movementType === type) && (!from || day >= from) && (!to || day <= to) &&
       matches(query, row.productName, row.sku, row.warehouseName);
   });
   return (
     <Records title="Stock movements" description="Review stock adjustments and the inventory audit trail." state={state}
       filters={<>
+        {movementId && <Link className="text-sm text-blue-700 underline" to="/stock-movements">Show all movements</Link>}
         <Filter title="Search product, SKU or warehouse" value={query} onChange={setQuery} />
         <Filter title="Movement type" options={types} value={type} onChange={setType} />
         <Filter title="From date" type="date" value={from} onChange={setFrom} />
