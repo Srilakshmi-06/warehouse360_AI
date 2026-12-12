@@ -69,4 +69,7 @@ desktop.ini
 *.tmp
 *.bak
 *.swp
-/rag-documents/
+/rag-documents/*
+!/rag-documents/Warehouse360-Low-Stock-and-Replenishment.pdf
+!/rag-documents/Warehouse360-Receiving-and-Dispatch.pdf
+!/rag-documents/Warehouse360-Transfers-and-Approvals.pdf

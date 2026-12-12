@@ -284,7 +284,7 @@ Use `npm run build` to generate the frontend in `frontend/dist`. For deployment,
 
 After completing [Getting started](#getting-started) with a Gemini key, sign in and open **AI Warehouse Assistant**. Choose **New chat** to ask a question or select a saved conversation in **Chat history** to continue it. The three-dot menu next to a chat lets you rename or delete it.
 
-For questions about procedures, create `warehouse360/rag-documents` and add searchable warehouse PDFs. Scans need a text layer. Document search builds the index on first use. Restart Spring Boot after changing the PDFs. The limits are 30 PDFs, 15 MB and 200 pages per file, and 1,200 indexed passages total. Gemini receives the conversation context and the tool data relevant to the request. Set `WAREHOUSE360_RAG_DIRECTORY`, `WAREHOUSE360_RAG_EMBEDDING_MODEL`, or `WAREHOUSE360_RAG_ANSWER_MODEL` to override the defaults.
+The repository includes three searchable PDF guides in `warehouse360/rag-documents`. They cover receiving and dispatch, transfers and approvals, and low-stock replenishment. Add your own searchable PDFs to that directory to expand coverage. Scans need a text layer. Document search builds the index on first use. Restart Spring Boot after changing the PDFs. The limits are 30 PDFs, 15 MB and 200 pages per file, and 1,200 indexed passages total. Gemini receives the conversation context and the tool data relevant to the request. Set `WAREHOUSE360_RAG_DIRECTORY`, `WAREHOUSE360_RAG_EMBEDDING_MODEL`, or `WAREHOUSE360_RAG_ANSWER_MODEL` to override the defaults.
 
 ### How the Java agent works
 
@@ -303,7 +303,7 @@ For questions about procedures, create `warehouse360/rag-documents` and add sear
 
 Run the Java tests from `warehouse360` with `.\mvnw.cmd test`. The Spring context test needs MySQL and the assistant tests mock Gemini. Use `npm.cmd run build` and `npm.cmd run lint` from `frontend` to check the React app.
 
-To run the separate live Gemini checks, configure the backend key, the operations manual, a Dell laptop product, and Chennai and Coimbatore warehouses. These checks create and clean up temporary chats and only read inventory.
+To run the separate live Gemini checks, configure the backend key, keep the bundled PDF guides in the document directory, and add a Dell laptop product and Chennai and Coimbatore warehouses. These checks create and clean up temporary chats and only read inventory.
 
 ```powershell
 $env:WAREHOUSE360_RUN_LIVE_TEST = 'true'
