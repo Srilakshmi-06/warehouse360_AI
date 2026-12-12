@@ -9,6 +9,7 @@ import {
   IndianRupee,
   Truck,
   Bot,
+  Upload,
   RefreshCw,
   ArrowRight
 } from "lucide-react";
@@ -31,6 +32,7 @@ import toast from "react-hot-toast";
 
 import StatCard from "../components/StatCard";
 import Loader from "../components/Loader";
+import { useAuth } from "../authContext";
 
 import { getWarehouses } from "../services/warehouseService";
 import { getProducts } from "../services/productService";
@@ -61,6 +63,7 @@ const formatCurrency = (value) =>
   }).format(value);
 
 export default function Dashboard() {
+  const { isAdmin } = useAuth();
 
   const [warehouses, setWarehouses] = useState([]);
   const [products, setProducts] = useState([]);
@@ -223,6 +226,12 @@ export default function Dashboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {isAdmin && (
+            <Link to="/bulk-import"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50">
+              <Upload size={16} aria-hidden="true" /> Bulk Import
+            </Link>
+          )}
           <Link
             to="/assistant"
             className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5

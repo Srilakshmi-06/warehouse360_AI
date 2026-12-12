@@ -12,7 +12,8 @@ const pageNames = {
   "/stock-movements": "Stock Movements",
   "/stock-transfers": "Stock Transfers",
   "/low-stock": "Low Stock Alerts",
-  "/assistant": "AI Warehouse Assistant"
+  "/assistant": "AI Warehouse Assistant",
+  "/bulk-import": "Bulk Import"
 };
 
 export default function Navbar({ onMenuClick }) {

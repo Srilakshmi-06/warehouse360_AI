@@ -26,6 +26,7 @@ class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/signup").permitAll()
+                .requestMatchers("/api/bulk-import", "/api/bulk-import/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/**").hasAnyRole("ADMIN", "STAFF")
                 .requestMatchers("/api/assistant/conversations", "/api/assistant/conversations/**")
                         .hasAnyRole("ADMIN", "STAFF")

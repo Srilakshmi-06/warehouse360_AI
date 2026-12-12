@@ -36,6 +36,28 @@ public class InventoryService {
     // 1. Create inventory
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public InventoryResponseDTO createInventory(InventoryDTO dto) {
+        return createInventory(dto, true);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public InventoryResponseDTO createImportedInventory(InventoryDTO dto, String remarks) {
+        var created = createInventory(new InventoryDTO(dto.getWarehouseId(), dto.getProductId(), 0,
+                dto.getReorderLevel()), false);
+        return dto.getQuantity() == 0 ? created : stockIn(created.getId(), new StockUpdateDTO(dto.getQuantity(), remarks));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public InventoryResponseDTO adjustImportedInventory(Long id, int expectedOnHand, int expectedReserved,
+                                                        int change, String remarks) {
+        Inventory inventory = lockInventory(id);
+        if (inventory.getQuantity() != expectedOnHand || inventory.getReservedQuantity() != expectedReserved) {
+            throw new InvalidOperationException("Stock changed after validation. Upload a fresh adjustment preview.");
+        }
+        return change > 0 ? stockIn(id, new StockUpdateDTO(change, remarks))
+                : stockOut(id, new StockUpdateDTO(Math.negateExact(change), remarks));
+    }
+
+    private InventoryResponseDTO createInventory(InventoryDTO dto, boolean recordInitialStock) {
 
         Warehouse warehouse = warehouseRepository
                 .findByIdForUpdate(dto.getWarehouseId())
@@ -72,7 +94,7 @@ public class InventoryService {
         Inventory savedInventory =
                 inventoryRepository.save(inventory);
 
-        stockMovementService.recordMovement(
+        if (recordInitialStock) stockMovementService.recordMovement(
                 savedInventory,
                 MovementType.INITIAL_STOCK,
                 savedInventory.getQuantity(),

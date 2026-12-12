@@ -17,6 +17,7 @@ public interface WarehouseRepository
     @Query("SELECT w FROM Warehouse w WHERE w.id = :id")
     Optional<Warehouse> findByIdForUpdate(@Param("id") Long id);
     boolean existsByWarehouseCode(String warehouseCode);
+    Optional<Warehouse> findByWarehouseCodeIgnoreCase(String warehouseCode);
 
     List<Warehouse> findByLocationIgnoreCase(String location);
 }

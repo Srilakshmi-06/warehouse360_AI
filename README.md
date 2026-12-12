@@ -143,6 +143,7 @@ Warehouse360/
 | `/api/transfers` | Stock transfer management |
 | `/api/inventory/low-stock` | Low stock monitoring |
 | `/api/inventory/total-value` | Inventory valuation |
+| `/api/bulk-import` | Admin-only CSV templates, validation, and confirmed imports |
 
 ## 🔄 Stock Transfer Workflow
 
@@ -269,6 +270,18 @@ Use `npm run build` to generate the frontend in `frontend/dist`. For deployment,
 2. Open Inventory and add the product to the source warehouse with opening stock. Try Stock in, Stock out and Reorder level.
 3. Request a transfer, then approve it to reserve source units and record incoming units at the destination.
 4. Dispatch and receive the transfer. Check Inventory, Stock movements, Low stock alerts and the dashboard for the updated balances.
+
+## Bulk import
+
+Sign in as an administrator and choose **Bulk Import** from the dashboard. Download the template for each import type, replace its sample rows in Excel, and save as **CSV UTF-8 (Comma delimited)**. Keep the template header names. Limits are 1 MB and 2,000 data rows per file.
+
+1. Import **Warehouses** and **Products** first. Existing warehouse codes and SKUs, and repeated valid keys in the same file, are skipped. Catalog imports add records only.
+2. Import **New inventory** using warehouse code and product SKU from those catalogs. Existing warehouse/SKU pairs are skipped. A blank opening quantity defaults to zero and a blank reorder level defaults to 10. Positive opening quantities appear in Stock Movements as **Stock In**.
+3. Use **Stock adjustments** for existing inventory. Enter a positive quantity to add stock or a negative quantity to remove it. Include each warehouse/SKU pair once per adjustments file. The preview shows the current on-hand quantity, the change, and the expected result.
+4. Choose **Validate CSV** before confirming. If any row is invalid, download the error CSV, correct the listed rows and columns, and upload a new file. Validation only saves the preview. Confirmation is available for 30 minutes.
+5. Choose **Confirm import** on a clean preview. Keep the page open to process batches and see the applied, skipped, and failed counts. If interrupted, reopen the same import URL and choose **Resume import**. Completed rows cannot be applied twice by resending a confirmation or batch.
+
+Rows commit individually. If warehouse data changes after validation, the server rechecks the affected row and continues with other valid rows. Failed rows leave no partial changes and appear in the downloadable errors. Review the final summary before correcting and reimporting failed rows. Import jobs and progress use the `bulk_import_jobs` table, which Hibernate creates on startup.
 
 ## 🗃️ Database Entities
 

@@ -13,6 +13,7 @@ import Inventory from "./pages/Inventory";
 import StockMovements from "./pages/StockMovements";
 import StockTransfers from "./pages/StockTransfers";
 import LowStockAlerts from "./pages/LowStockAlerts";
+import BulkImport from "./pages/BulkImport";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 
@@ -29,6 +30,11 @@ function NotFound() {
     <h1 className="text-2xl font-bold">Page not found</h1>
     <Link to="/" className="text-blue-700 underline">Back to dashboard</Link>
   </section>;
+}
+
+function AdminBulkImport() {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <BulkImport /> : <Navigate to="/" replace />;
 }
 
 export default function App() {
@@ -48,6 +54,7 @@ export default function App() {
           <Route path="/stock-transfers" element={<StockTransfers />} />
           <Route path="/low-stock" element={<LowStockAlerts />} />
           <Route path="/assistant" element={<DocumentAssistant />} />
+          <Route path="/bulk-import" element={<AdminBulkImport />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
