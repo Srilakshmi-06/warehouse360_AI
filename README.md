@@ -176,8 +176,8 @@ Run MySQL first, then start the Spring Boot backend and the React frontend in se
 Extract the ZIP, then open the project directory containing both `frontend` and `warehouse360`. If you're using Git, clone the project first.
 
 ```powershell
-git clone https://github.com/Srilakshmi-06/warehouse360-rag.git
-Set-Location warehouse360-rag
+git clone https://github.com/Srilakshmi-06/warehouse360_AI.git
+Set-Location warehouse360_AI
 ```
 
 ### 2. Create the MySQL database
