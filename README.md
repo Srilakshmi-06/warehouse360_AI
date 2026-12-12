@@ -7,6 +7,8 @@
 ![MySQL](https://img.shields.io/badge/MySQL-Database-blue)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-38B2AC)
 
+New to the project? Start with [Getting started](#getting-started) to run Warehouse360 locally.
+
 ## 📖 Overview
 
 Warehouse360 is a full-stack multi-warehouse management
@@ -157,30 +159,36 @@ flowchart LR
 The workflow supports controlled stock movement between
 warehouses through multiple transfer lifecycle stages.
 
-## 🚀 Getting Started
+## Getting started
+
+Run MySQL first, then start the Spring Boot backend and the React frontend in separate terminals. The commands below use Windows PowerShell.
 
 ### Prerequisites
 
-- Java JDK 17 or compatible newer version
+- Java JDK 17 or a compatible newer JDK. Check with `java -version`.
 - Node.js 22.12+ (Node 24 LTS also works)
-- npm
-- MySQL Server
+- npm, included with Node.js. Check with `node -v` and `npm.cmd -v`.
+- MySQL Server running locally on port 3306, with a MySQL account you can connect with
 - Git if cloning the repository
 
 ### 1. Open the Project
 
-Extract the ZIP and open its `Warehouse360` folder, or clone the repository:
+Extract the ZIP, then open the project directory containing both `frontend` and `warehouse360`. If you're using Git, clone the project first.
 
-```bash
-git clone https://github.com/Srilakshmi-06/Warehouse360.git
-cd Warehouse360
+```powershell
+git clone https://github.com/Srilakshmi-06/warehouse360-rag.git
+Set-Location warehouse360-rag
 ```
 
-### 2. Create MySQL Database
+### 2. Create the MySQL database
+
+Connect to MySQL using MySQL Workbench or the `mysql` client. Run this SQL once.
 
 ```sql
-CREATE DATABASE warehouse360;
+CREATE DATABASE IF NOT EXISTS warehouse360 CHARACTER SET utf8mb4;
 ```
+
+Use a MySQL account that can read and write to `warehouse360` and create or alter its tables. On startup, Hibernate creates the application tables, including chat history, using the existing `ddl-auto=update` setting. A fresh database starts with an empty warehouse catalog.
 
 ### 3. Configure Backend
 
@@ -189,7 +197,7 @@ cd warehouse360
 Copy-Item .env.example .env
 ```
 
-Update the `.env` file with your MySQL credentials:
+Open `warehouse360/.env` and replace `your_username` and `your_password` with your MySQL account credentials.
 
 ```env
 DB_URL=jdbc:mysql://localhost:3306/warehouse360
@@ -197,6 +205,8 @@ DB_USERNAME=your_username
 DB_PASSWORD=your_password
 SERVER_PORT=8082
 ```
+
+To enable the assistant, add `GEMINI_API_KEY=your_gemini_api_key` to that same backend file and replace the placeholder with your own Gemini API key. The warehouse screens work without a Gemini key. Keep `.env` local and use `.env.example` when sharing configuration.
 
 ### 4. Create an Administrator and Start the Backend
 
@@ -214,7 +224,7 @@ try {
 }
 ```
 
-Spring Boot creates the administrator if the chosen email is new. Pick an email that has never been used for staff signup. The account and password hash stay in MySQL. You can start the backend normally on later runs. The bootstrap settings never change an existing account's password or role.
+Spring Boot creates the administrator if the chosen email is new. Pick an email that has never been used for staff signup. This is the account you will use on the Warehouse360 sign-in screen. Keep the backend terminal open and wait for the log to show that Warehouse360 has started. On later runs, use the normal startup command.
 
 #### Normal backend startup
 
@@ -245,7 +255,11 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173) and sign in as the administrator you created. The signup page creates warehouse staff accounts. Vite compiles the Tailwind CSS and proxies `/api` to the backend on port 8082. To use a different backend port, copy `.env.example` to `.env` and set `WAREHOUSE360_API_TARGET`. Restart Vite after editing `.env`.
+On Linux or macOS, run `npm ci` and `npm run dev` from the `frontend` directory.
+
+Keep the frontend terminal open. Open [http://localhost:5173](http://localhost:5173) and sign in as the administrator you created. Use **Sign up** to create a warehouse staff account. Vite proxies `/api` to Spring Boot on port 8082.
+
+If the backend fails to start, check that MySQL is running and that `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` in `warehouse360/.env` match your local setup. If the frontend loads but sign-in returns `502 Bad Gateway`, check that Spring Boot has finished starting. If you changed the backend port, set `WAREHOUSE360_API_TARGET` in `frontend/.env` to that URL and restart Vite.
 
 Use `npm run build` to generate the frontend in `frontend/dist`. For deployment, serve the frontend and API through the same HTTPS origin. Route `/api` to Spring Boot, serve `index.html` for frontend routes, and set `WAREHOUSE360_SECURE_COOKIE=true`. Set `WAREHOUSE360_FRONTEND_ORIGIN` to the frontend origin if your proxy forwards a different Host header. Self-service signup gives staff access across all warehouses, so use a trusted workspace network.
 
@@ -266,15 +280,39 @@ Use `npm run build` to generate the frontend in `frontend/dist`. For deployment,
 | StockMovement | Inventory transaction history |
 | StockTransfer | Inter-warehouse transfer records |
 
-## Document Assistant (RAG)
+## AI Warehouse Assistant
 
-The assistant follows the [ShopEasy Colab notebook](https://colab.research.google.com/drive/1XAs_mPJ4uA6xUUnHYBH24J7ZrrGIt5ru) workflow. It extracts text from searchable PDFs, splits each page into overlapping passages, embeds the passages, and retrieves the three closest matches. Gemini generates an answer from those matches. Warehouse360 validates the citation numbers and displays the PDF names and page numbers. Both signed-in roles can use the assistant. Its source is the document collection, so use the Inventory page for current stock counts.
+After completing [Getting started](#getting-started) with a Gemini key, sign in and open **AI Warehouse Assistant**. Choose **New chat** to ask a question or select a saved conversation in **Chat history** to continue it. The three-dot menu next to a chat lets you rename or delete it.
 
-1. In the backend folder (`warehouse360`), create `rag-documents` and add searchable PDFs, such as warehouse procedures and training manuals. Scanned PDFs need a text layer. Use up to 30 PDFs, 15 MB and 200 pages per file, and 1,200 indexed passages in total.
-2. Set `GEMINI_API_KEY` in your backend `.env` or PowerShell environment. Leave it out of frontend settings. The assistant sends document text and questions to the Gemini API. Use PDFs you are authorized to share with that service and with both Warehouse360 roles.
-3. Start Spring Boot as usual and open **Document Assistant** after signing in. The first successful request builds the index in memory. Restart Spring Boot after adding, replacing, or removing PDFs. The rest of the app works without Gemini configuration.
+For questions about procedures, create `warehouse360/rag-documents` and add searchable warehouse PDFs. Scans need a text layer. Document search builds the index on first use. Restart Spring Boot after changing the PDFs. The limits are 30 PDFs, 15 MB and 200 pages per file, and 1,200 indexed passages total. Gemini receives the conversation context and the tool data relevant to the request. Set `WAREHOUSE360_RAG_DIRECTORY`, `WAREHOUSE360_RAG_EMBEDDING_MODEL`, or `WAREHOUSE360_RAG_ANSWER_MODEL` to override the defaults.
 
-The defaults are `gemini-embedding-001` and `gemini-3.5-flash-lite`, matching the notebook. Override them with `WAREHOUSE360_RAG_EMBEDDING_MODEL` and `WAREHOUSE360_RAG_ANSWER_MODEL` if your Gemini project uses different compatible models. You can also override the PDF folder with `WAREHOUSE360_RAG_DIRECTORY`.
+### How the Java agent works
+
+1. Spring loads up to 16 recent messages from the signed-in user's chat and sends them with the new question and tool descriptions.
+2. Gemini chooses a tool. Java checks the tool name and validates the arguments against the typed record. For example, a stock-out requires an inventory ID and a positive whole number.
+3. The tool reads current data from the same services used by the warehouse screens or retrieves relevant PDF passages. Gemini can combine both results in one answer. PDF citations link to the source page.
+4. For a proposed change, React shows the exact action and a **Confirm** button. The server verifies the five-minute confirmation, rechecks the role, and runs the existing business service in the same database transaction that consumes the confirmation. **STAFF** can move stock and request transfers. Transfer approval and reorder changes require **ADMIN**.
+5. MySQL saves the conversation, messages, timestamps, and citations. Reopen a conversation after a refresh or use **New Chat** to start with empty context.
+
+### Try it
+
+- Ask “How many Dell laptops are available in Chennai?” then “What about Coimbatore?” Use catalog and warehouse names from your database if these records differ.
+- Refresh, reopen the chat, and ask “What is its reorder level?” In a new chat, ask “What about Coimbatore?” to check that the assistant asks which product you mean.
+- Ask “What should I check before dispatching a transfer?” or “Which products are low in Chennai and what is the replenishment procedure?”
+- Ask to stock in two Dell laptops at Chennai. Review the preview before confirming. Use test inventory for action checks.
+
+Run the Java tests from `warehouse360` with `.\mvnw.cmd test`. The Spring context test needs MySQL and the assistant tests mock Gemini. Use `npm.cmd run build` and `npm.cmd run lint` from `frontend` to check the React app.
+
+To run the separate live Gemini checks, configure the backend key, the operations manual, a Dell laptop product, and Chennai and Coimbatore warehouses. These checks create and clean up temporary chats and only read inventory.
+
+```powershell
+$env:WAREHOUSE360_RUN_LIVE_TEST = 'true'
+try {
+    .\mvnw.cmd '-Dtest=WarehouseAssistantLiveTest' test
+} finally {
+    Remove-Item Env:WAREHOUSE360_RUN_LIVE_TEST
+}
+```
 
 ## 🔐 Accounts and Permissions
 

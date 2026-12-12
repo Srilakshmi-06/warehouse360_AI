@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
 
 export default function MainLayout() {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const isAssistant = useLocation().pathname === "/assistant";
 
   return (
     <div className="min-h-screen bg-slate-100">
@@ -28,11 +29,11 @@ export default function MainLayout() {
           onMenuClick={() => setSidebarOpen(true)}
         />
 
-        <main className="p-4 md:p-6">
+        <main className={isAssistant ? "h-[calc(100dvh-4rem)]" : "p-4 md:p-6"}>
           <Outlet />
         </main>
 
-        <footer className="text-center py-5 text-xs text-slate-400">
+        <footer hidden={isAssistant} className="text-center py-5 text-xs text-slate-400">
           © {new Date().getFullYear()} Warehouse360.
           Multi-Warehouse Management System.
         </footer>

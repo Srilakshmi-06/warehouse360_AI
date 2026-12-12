@@ -95,6 +95,17 @@ class GeminiClient {
         }
     }
 
+    JsonNode generate(String instruction, List<Object> contents, List<Map<String, Object>> declarations) {
+        var body = new java.util.LinkedHashMap<String, Object>();
+        body.put("systemInstruction", content(instruction));
+        body.put("contents", contents);
+        body.put("generationConfig", Map.of("maxOutputTokens", 2048));
+        if (!declarations.isEmpty()) {
+            body.put("tools", List.of(Map.of("functionDeclarations", declarations)));
+        }
+        return post(answerModel, "generateContent", body).path("candidates").path(0).path("content");
+    }
+
     private JsonNode post(String model, String operation, Object body) {
         try {
             var result = client.post().uri("/models/{model}:" + operation, model)

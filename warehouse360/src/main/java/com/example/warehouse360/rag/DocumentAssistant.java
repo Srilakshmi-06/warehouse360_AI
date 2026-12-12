@@ -38,12 +38,7 @@ class DocumentAssistant {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "The document assistant needs a Gemini API key in the backend configuration.");
         }
-        var passages = indexedPassages();
-        double[] query = gemini.embedQuestion(question);
-        var hits = passages.stream()
-                .map(passage -> new ScoredPassage(passage.chunk(), similarity(query, passage.vector())))
-                .sorted(Comparator.comparingDouble(ScoredPassage::score).reversed())
-                .limit(3).map(ScoredPassage::chunk).toList();
+        var hits = search(question);
         var context = IntStream.range(0, hits.size())
                 .mapToObj(i -> "[" + (i + 1) + "] " + hits.get(i).text()).toList();
         var draft = gemini.answer(question, context);
@@ -54,6 +49,30 @@ class DocumentAssistant {
         }
         var sources = draft.passages().stream().map(i -> hits.get(i - 1).source()).distinct().toList();
         return new Result(true, draft.answer().strip(), sources);
+    }
+
+    List<Chunk> search(String question) {
+        var passages = indexedPassages();
+        double[] query = gemini.embedQuestion(question);
+        return passages.stream()
+                .map(passage -> new ScoredPassage(passage.chunk(), similarity(query, passage.vector())))
+                .sorted(Comparator.comparingDouble(ScoredPassage::score).reversed())
+                .limit(3).map(ScoredPassage::chunk).toList();
+    }
+
+    Path document(String filename) {
+        Path path;
+        try {
+            path = directory.resolve(filename).normalize();
+        } catch (java.nio.file.InvalidPathException ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found.");
+        }
+        if (filename.contains("/") || filename.contains("\\") || !directory.equals(path.getParent())
+                || !filename.toLowerCase(Locale.ROOT).endsWith(".pdf")
+                || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found.");
+        }
+        return path;
     }
 
     private List<IndexedPassage> indexedPassages() {
@@ -132,7 +151,7 @@ class DocumentAssistant {
 
     record Source(String document, int page) {}
     record Result(boolean found, String answer, List<Source> sources) {}
-    private record Chunk(Source source, String text) {}
+    record Chunk(Source source, String text) {}
     private record IndexedPassage(Chunk chunk, double[] vector) {}
     private record ScoredPassage(Chunk chunk, double score) {}
 }

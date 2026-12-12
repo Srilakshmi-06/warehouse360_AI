@@ -12,7 +12,7 @@ const pageNames = {
   "/stock-movements": "Stock Movements",
   "/stock-transfers": "Stock Transfers",
   "/low-stock": "Low Stock Alerts",
-  "/assistant": "Document Assistant"
+  "/assistant": "AI Warehouse Assistant"
 };
 
 export default function Navbar({ onMenuClick }) {

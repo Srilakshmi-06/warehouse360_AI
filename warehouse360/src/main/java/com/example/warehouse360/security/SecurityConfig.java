@@ -27,6 +27,8 @@ class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/signup").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/**").hasAnyRole("ADMIN", "STAFF")
+                .requestMatchers("/api/assistant/conversations", "/api/assistant/conversations/**")
+                        .hasAnyRole("ADMIN", "STAFF")
                 .requestMatchers(HttpMethod.POST, "/api/inventory/*/stock-in", "/api/inventory/*/stock-out",
                         "/api/transfers", "/api/auth/logout", "/api/assistant/ask").hasAnyRole("ADMIN", "STAFF")
                 .requestMatchers(HttpMethod.PUT, "/api/transfers/*/dispatch", "/api/transfers/*/receive")

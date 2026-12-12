@@ -20,7 +20,7 @@ const menuItems = [
   { name: "Stock Movements", path: "/stock-movements", icon: ClipboardList },
   { name: "Stock Transfers", path: "/stock-transfers", icon: ArrowLeftRight },
   { name: "Low Stock Alerts", path: "/low-stock", icon: BellRing },
-  { name: "Document Assistant", path: "/assistant", icon: BookOpen }
+  { name: "AI Warehouse Assistant", path: "/assistant", icon: BookOpen }
 ];
 
 export default function Sidebar({ isOpen, onClose }) {
